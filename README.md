@@ -3,6 +3,8 @@
 Play your own looping video as a live wallpaper behind the Claude Desktop app on macOS.
 The app's panels turn translucent so the video shows through and text stays readable.
 
+Unofficial community project, not affiliated with or endorsed by Anthropic.
+
 Nothing in `/Applications/Claude.app` is changed. The wallpaper lives inside the running
 page and is gone after Claude reloads or restarts; run `on` again to bring it back.
 
@@ -25,7 +27,7 @@ Claude's message box if DevTools fails to open; the script stops instead.
 ## Use
 
 ```bash
-git clone <this repo> && cd claude-video-wallpaper
+git clone https://github.com/handfooll/claude-video-wallpaper.git && cd claude-video-wallpaper
 ./wallpaper.sh on ~/Movies/my-ocean.mp4   # start (Claude must be running)
 ./wallpaper.sh off                         # stop
 ```
@@ -60,11 +62,37 @@ The first paste may ask you to type `allow pasting`. To stop: paste `__cvw.off()
   off (in `~/.claude/settings.json` set its `enabledPlugins` entry to `false`). A theme that was
   already applied stays until it is cleared or Claude restarts.
 
-## Limits
+## Known issues
 
-- Verified on Claude 6.28899.2 in dark mode, both with a backdrop theme and full window.
-  Not verified: light mode.
-- Developer Mode stays on until you turn it off (Help > Troubleshooting).
-- Lasts until Claude reloads or restarts.
-- Built against Claude's current page structure; an app update can break or change the look.
+- **Black bar beside the notch.** On MacBooks with a notch, macOS full screen keeps every app
+  below the notch and paints the strip around it black; the video can't reach it. In a normal
+  window the menu bar strip can also show black. No setting or free tool was found that lets an
+  app draw there. Ideas welcome.
+- **Parts of the app are not transparent yet:**
+  - the native window title bar (traffic lights) in windowed mode, which belongs to the app shell
+    outside the page;
+  - small surfaces such as code blocks, tool-call rows and the message box (kept solid on purpose
+    for readability, but some may look heavy);
+  - side panes (Terminal, Browser, Files, Changes), the Settings page and other screens have not
+    been checked;
+  - dialogs, menus and popovers stay solid on purpose.
+- **Light mode** has not been verified.
+- **Fragile across app updates.** It relies on Claude's current page structure and class names
+  (`[data-engine-backdrop]`, `.epitaxy-chat-panel`, `.epitaxy-approval-card`, the message dock).
+  Tested on Claude 6.28899.2, macOS 26.2, one display.
+- **Lasts until Claude reloads or restarts**; run `on` again.
+- **DevTools flashes up** for a few seconds during `on`/`off`, and it needs Developer Mode, which
+  stays on until you turn it off (Help > Troubleshooting).
 - With a backdrop theme on, the video only fills the area that theme's backdrop covers.
+
+## Contributing
+
+Issues and pull requests are welcome, especially for the known issues above. Useful things to
+include: your Claude version, macOS version, full screen or windowed, light or dark mode, and a
+screenshot. To work on the page script, run `./wallpaper.sh copy <video>`, paste it in
+Developer > Show Dev Tools > Console, and inspect with the Elements tab. `python3 -I test_server.py`
+checks the video server.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
