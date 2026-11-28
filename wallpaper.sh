@@ -7,8 +7,9 @@ PORT=${CVW_PORT:-8787}
 STATE=${TMPDIR:-/tmp}/claude-video-wallpaper
 PIDFILE=$STATE/server.pid
 DEVSET="$HOME/Library/Application Support/Claude/developer_settings.json"
-mkdir -p "$STATE" && chmod 700 "$STATE"
+mkdir -p "$STATE"
 [[ -O $STATE && ! -L $STATE ]] || { print -u2 "error: $STATE is not a folder owned by you"; exit 1; }
+chmod 700 "$STATE"
 TOKEN_FILE=$STATE/token
 
 die() { print -u2 "error: $*"; [[ -n ${STARTED:-} ]] && stop_server; exit 1; }
@@ -59,7 +60,7 @@ run_in_console() {
   local js=$1
   # The clipboard is used to paste; afterwards it is cleared, not restored: restoring could
   # re-copy something a password manager had already wiped.
-  trap 'pbcopy </dev/null' INT TERM
+  trap 'pbcopy </dev/null; [[ -n ${STARTED:-} ]] && stop_server; exit 130' INT TERM
   pbcopy <"$js"
   osascript <<'OSA' || { pbcopy </dev/null; die "automation failed (see message above). Needs Accessibility permission for this terminal; or use: ./wallpaper.sh copy"; }
 -- Every keystroke is guarded: it only goes out while claude.ai's DevTools is the focused window,
@@ -146,8 +147,13 @@ tell application "System Events"
   my waitDevTools()
   key code 36
   delay 1.0
-  my waitDevTools()
-  keystroke "w" using {command down} -- close DevTools
+  -- best effort: the paste already ran, so failing to close DevTools is not a failure
+  try
+    my waitDevTools()
+    keystroke "w" using {command down} -- close DevTools
+  on error
+    log "DevTools left open; close it yourself"
+  end try
 end tell
 OSA
   pbcopy </dev/null

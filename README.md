@@ -59,7 +59,7 @@ signed in. It is under 200 lines with no dependencies.
 - **Local server only.** `serve.py` listens on `127.0.0.1` (never the network), serves only your
   video at a random per-run address, answers only Claude's page (CORS) and rejects other host names
   (DNS rebinding). Python standard library only.
-- **Uses your clipboard** to paste, then **clears** it. It doesn't restore the old contents, so a
+- **Uses your clipboard** to paste, then **clears** it (`copy` mode leaves the script on it for you to paste). It doesn't restore the old contents, so a
   password your password manager already wiped can't come back.
 - **Accessibility permission** lets that terminal control other apps. Grant it only to a terminal
   you trust, or use `copy` mode.
