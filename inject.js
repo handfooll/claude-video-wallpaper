@@ -22,7 +22,11 @@
          z-index: -1; pointer-events: none; }
        #cvw-scrim { position: fixed; inset: 0; z-index: -1; pointer-events: none;
          background: color-mix(in srgb, var(--cds-surface-1, #1f1e1d) ${SCRIM * 100}%, transparent); }
-       html, body { background: transparent !important; }`;
+       html, body { background: transparent !important; }
+       /* approval cards rely on a wide solid slab behind them; give the card its own surface instead */
+       div:has(.epitaxy-approval-card)::before { background: transparent !important; }
+       .epitaxy-approval-card { background: color-mix(in srgb, var(--cds-surface-1, #1f1e1d) 90%, transparent) !important;
+         -webkit-backdrop-filter: blur(14px) !important; backdrop-filter: blur(14px) !important; }`;
   style.textContent += `
     html[data-mode="dark"] #cvw-video { filter: brightness(.75); }`;
   document.head.append(style);
@@ -72,7 +76,11 @@
       );
       if (!sc) continue;
       const r = sc.getBoundingClientRect();
-      const bottom = dock ? Math.max(0, r.bottom - dock.getBoundingClientRect().top) : 0;
+      let cut = dock ? dock.getBoundingClientRect().top : r.bottom;
+      // an open approval card sits at the bottom of the conversation: never fade its buttons
+      const card = [...sc.querySelectorAll(".epitaxy-approval-card")].pop();
+      if (card) cut = Math.max(cut, Math.min(r.bottom, card.getBoundingClientRect().bottom + 8));
+      const bottom = Math.max(0, r.bottom - cut);
       const top = 45; // title bar height
       const m = `linear-gradient(to bottom, transparent ${top - 15}px, #000 ${top + 25}px, #000 calc(100% - ${bottom + 64}px), transparent calc(100% - ${bottom}px))`;
       if (!masked.has(sc)) masked.set(sc, sc.style.getPropertyValue("mask-image"));
