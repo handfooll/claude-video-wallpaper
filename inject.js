@@ -9,16 +9,28 @@
   video.id = "cvw-video";
   video.setAttribute("aria-hidden", "true");
 
+  // Preferred home: the app's own theme-backdrop slot (present when a theme/mod backdrop is on).
+  // The app already keeps panels readable over it. Otherwise: full window + our own translucency.
+  const slot = () => document.querySelector("[data-engine-backdrop]");
+  const engine = !!slot();
   const style = document.createElement("style");
   style.id = "cvw-style";
-  style.textContent = `
-    #cvw-video { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover;
-      z-index: -1; pointer-events: none; }
-    html, body { background: transparent !important; }
-    html.dark #cvw-video, html[data-mode="dark"] #cvw-video { filter: brightness(.7); }
-  `;
+  style.textContent = engine
+    ? `#cvw-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+         pointer-events: none; }`
+    : `#cvw-video { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover;
+         z-index: -1; pointer-events: none; }
+       html, body { background: transparent !important; }`;
+  style.textContent += `
+    html[data-mode="dark"] #cvw-video { filter: brightness(.75); }`;
   document.head.append(style);
-  document.body.prepend(video);
+  const attach = () => {
+    if (video.isConnected) return;
+    if (engine) slot()?.append(video);
+    else document.body.prepend(video);
+    if (video.isConnected) video.play().catch(() => {});
+  };
+  attach();
 
   // Load the video directly; if the page CSP blocks that origin, fall back to a blob URL.
   let blobUrl;
@@ -42,10 +54,13 @@
   // Make opaque surfaces translucent. Generic: any element covering a big area with a solid
   // background gets the same color at reduced alpha. Re-run when the DOM or theme changes.
   const touched = new Set();
-  const isDark = () => matchMedia("(prefers-color-scheme: dark)").matches ||
-    document.documentElement.classList.contains("dark") ||
-    document.documentElement.dataset.mode === "dark";
+  const isDark = () => {
+    const m = document.documentElement.dataset.mode;
+    return m === "dark" || ((!m || m === "system") && matchMedia("(prefers-color-scheme: dark)").matches);
+  };
   const tint = () => {
+    attach(); // React may re-render the backdrop slot and drop our node
+    if (engine) return;
     const minArea = innerWidth * innerHeight * 0.04;
     const a = isDark() ? OPACITY.dark : OPACITY.light;
     for (const el of document.querySelectorAll("body *")) {

@@ -20,10 +20,12 @@ start_server() {
   [[ -f $video ]] || die "video not found: $video"
   stop_server
   python3 -I "$DIR/serve.py" "$video" "$PORT" >"$STATE/server.log" 2>&1 &
-  print $! >"$PIDFILE"
+  local pid=$!
+  print $pid >"$PIDFILE"
   for _ in {1..30}; do
-    curl -sf -o /dev/null -r 0-0 "http://127.0.0.1:$PORT/video.mp4" && return 0
     sleep 0.1
+    kill -0 $pid 2>/dev/null || die "video server exited (port $PORT busy? set CVW_PORT). See $STATE/server.log"
+    curl -sf -o /dev/null -r 0-0 "http://127.0.0.1:$PORT/video.mp4" && return 0
   done
   die "video server did not start (see $STATE/server.log)"
 }
@@ -46,28 +48,79 @@ run_in_console() {
   local js=$1 old
   old=$(pbpaste 2>/dev/null || true)
   pbcopy <"$js"
-  osascript <<'OSA' || { print -r -- "$old" | pbcopy; die "automation failed: give this terminal Accessibility permission (System Settings > Privacy & Security > Accessibility), or use: ./wallpaper.sh copy"; }
+  osascript <<'OSA' || { print -r -- "$old" | pbcopy; die "automation failed (see message above). Needs Accessibility permission for this terminal; or use: ./wallpaper.sh copy"; }
+-- Every keystroke is guarded: it only goes out while claude.ai's DevTools is the focused window,
+-- so nothing can ever be typed into Claude's message box.
+on devToolsFocused()
+  tell application "System Events"
+    if not (frontmost of process "Claude") then return false
+    tell process "Claude"
+      try
+        set t to value of attribute "AXTitle" of (value of attribute "AXFocusedWindow")
+      on error
+        -- in macOS full screen the DevTools window is invisible to Accessibility: no focused window
+        return true
+      end try
+      if t starts with "Developer Tools - https://claude.ai" then return true
+      -- full screen again: focus reads as the empty title strip; the main window itself says "Claude"
+      return t is ""
+    end tell
+  end tell
+end devToolsFocused
+on waitDevTools()
+  -- require 3 consecutive positive readings so a focus transition can't pass the check
+  set hits to 0
+  repeat 30 times
+    if devToolsFocused() then
+      set hits to hits + 1
+      if hits is 3 then return
+    else
+      set hits to 0
+    end if
+    delay 0.25
+  end repeat
+  error "claude.ai DevTools did not get focus; nothing was typed"
+end waitDevTools
+
 tell application "Claude" to activate
-delay 0.5
+delay 0.4
 tell application "System Events" to tell process "Claude"
+  -- "Show Dev Tools" targets the focused web view. The Command Palette lives in the claude.ai
+  -- page, so opening and closing it moves keyboard focus there first.
+  click menu item "Command Palette…" of menu 1 of menu bar item "View" of menu bar 1
+  delay 0.7
+  key code 53
+  delay 0.3
   click menu item "Show Dev Tools" of menu 1 of menu bar item "Developer" of menu bar 1
-  delay 1.5
-  if name of front window does not start with "DevTools" then error "DevTools window did not open"
-  -- open the Console panel through the command menu, then paste and run
-  keystroke "p" using {command down, shift down}
+end tell
+waitDevTools()
+tell application "System Events"
+  keystroke "p" using {command down, shift down} -- DevTools command menu
   delay 0.4
+  my waitDevTools()
   keystroke "Show Console"
   delay 0.6
   key code 36
   delay 0.6
+  my waitDevTools()
+  -- paste; Chrome blocks the first paste per profile until "allow pasting" is typed, so after a
+  -- blocked paste type it and paste again. The injector is idempotent, so a double run is harmless.
+  keystroke "v" using {command down}
+  delay 0.4
+  my waitDevTools()
+  key code 36
+  delay 0.6
+  my waitDevTools()
   keystroke "allow pasting"
   key code 36
-  delay 0.3
+  delay 0.4
+  my waitDevTools()
   keystroke "v" using {command down}
-  delay 0.3
+  delay 0.4
+  my waitDevTools()
   key code 36
   delay 1.0
-  if name of front window starts with "DevTools" then keystroke "w" using {command down}
+  if my devToolsFocused() then keystroke "w" using {command down}
 end tell
 OSA
   print -r -- "$old" | pbcopy
