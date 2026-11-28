@@ -1,4 +1,4 @@
-"""Serve one video file on 127.0.0.1 with HTTP Range support (needed for smooth looping/seeking)."""
+"""Serve one video file on 127.0.0.1 at /<token>.mp4, with HTTP Range support. Usage: serve.py FILE PORT TOKEN"""
 import http.server
 import os
 import re
@@ -7,7 +7,7 @@ import sys
 ORIGINS = ("https://claude.ai",)
 
 
-def make_handler(path):
+def make_handler(path, token):
     size = os.path.getsize(path)
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -24,7 +24,7 @@ def make_handler(path):
             if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
                 self.send_error(403)
                 return
-            if self.path.split("?")[0] != "/video.mp4":
+            if self.path.split("?")[0] != f"/{token}.mp4":
                 self.send_error(404)
                 return
             start, end = 0, size - 1
@@ -66,10 +66,12 @@ def make_handler(path):
 
 
 def main():
-    path, port = sys.argv[1], int(sys.argv[2])
+    path, port, token = sys.argv[1], int(sys.argv[2]), sys.argv[3]
     if not os.path.isfile(path):
         sys.exit(f"not a file: {path}")
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), make_handler(path))
+    if not re.fullmatch(r"[0-9a-f]{16,64}", token):
+        sys.exit("token must be 16-64 hex characters")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), make_handler(path, token))
     srv.serve_forever()
 
 

@@ -3,15 +3,23 @@
 set -euo pipefail
 DIR=${0:A:h}
 PORT=${CVW_PORT:-8787}
+[[ $PORT == <1024-65535> ]] || { print -u2 "error: CVW_PORT must be a number from 1024 to 65535"; exit 1; }
 STATE=${TMPDIR:-/tmp}/claude-video-wallpaper
 PIDFILE=$STATE/server.pid
 DEVSET="$HOME/Library/Application Support/Claude/developer_settings.json"
-mkdir -p "$STATE"
+mkdir -p "$STATE" && chmod 700 "$STATE"
+[[ -O $STATE && ! -L $STATE ]] || { print -u2 "error: $STATE is not a folder owned by you"; exit 1; }
+TOKEN_FILE=$STATE/token
 
 die() { print -u2 "error: $*"; [[ -n ${STARTED:-} ]] && stop_server; exit 1; }
 
 stop_server() {
-  [[ -f $PIDFILE ]] && kill "$(<$PIDFILE)" 2>/dev/null || true
+  local pid
+  pid=$(cat "$PIDFILE" 2>/dev/null || true)
+  # only kill it if that PID is still our server (PIDs get reused)
+  if [[ $pid == <-> ]] && ps -p "$pid" -o command= 2>/dev/null | grep -F "$DIR/serve.py" >/dev/null; then
+    kill "$pid" 2>/dev/null || true
+  fi
   rm -f "$PIDFILE"
 }
 
@@ -19,14 +27,16 @@ start_server() {
   local video=$1
   [[ -f $video ]] || die "video not found: $video"
   stop_server
-  python3 -I "$DIR/serve.py" "$video" "$PORT" >"$STATE/server.log" 2>&1 &
+  # an unguessable path: websites can't probe for the server, and a stranger on the port can't pass the check below
+  openssl rand -hex 16 >"$TOKEN_FILE"
+  python3 -I "$DIR/serve.py" "$video" "$PORT" "$(<$TOKEN_FILE)" >"$STATE/server.log" 2>&1 &
   local pid=$!
   print $pid >"$PIDFILE"
   STARTED=1
   for _ in {1..30}; do
     sleep 0.1
     kill -0 $pid 2>/dev/null || die "video server exited (port $PORT busy? set CVW_PORT). See $STATE/server.log"
-    curl -sf -o /dev/null -r 0-0 "http://127.0.0.1:$PORT/video.mp4" && return 0
+    curl -sf -o /dev/null -r 0-0 "http://127.0.0.1:$PORT/$(<$TOKEN_FILE).mp4" && return 0
   done
   die "video server did not start (see $STATE/server.log)"
 }
@@ -46,10 +56,12 @@ ensure_dev_mode() {
 
 # Paste $1 (a file) into the main window's DevTools console, then close DevTools.
 run_in_console() {
-  local js=$1 old
-  old=$(pbpaste 2>/dev/null || true)
+  local js=$1
+  # The clipboard is used to paste; afterwards it is cleared, not restored: restoring could
+  # re-copy something a password manager had already wiped.
+  trap 'pbcopy </dev/null' INT TERM
   pbcopy <"$js"
-  osascript <<'OSA' || { restore_clipboard "$old"; die "automation failed (see message above). Needs Accessibility permission for this terminal; or use: ./wallpaper.sh copy"; }
+  osascript <<'OSA' || { pbcopy </dev/null; die "automation failed (see message above). Needs Accessibility permission for this terminal; or use: ./wallpaper.sh copy"; }
 -- Every keystroke is guarded: it only goes out while claude.ai's DevTools is the focused window,
 -- so nothing can ever be typed into Claude's message box.
 on devToolsFocused()
@@ -134,17 +146,16 @@ tell application "System Events"
   my waitDevTools()
   key code 36
   delay 1.0
-  if my devToolsFocused() then keystroke "w" using {command down}
+  my waitDevTools()
+  keystroke "w" using {command down} -- close DevTools
 end tell
 OSA
-  restore_clipboard "$old"
+  pbcopy </dev/null
+  trap - INT TERM
 }
 
-# shortcut: restores plain text only; images or files on the clipboard are not kept.
-restore_clipboard() { [[ -n $1 ]] && print -rn -- "$1" | pbcopy || true; }
-
 build_injector() {
-  sed "s#__CVW_SRC__#http://127.0.0.1:$PORT/video.mp4#" "$DIR/inject.js" >"$STATE/inject.js"
+  sed "s#__CVW_SRC__#http://127.0.0.1:$PORT/$(<$TOKEN_FILE).mp4#" "$DIR/inject.js" >"$STATE/inject.js"
 }
 
 case ${1:-} in

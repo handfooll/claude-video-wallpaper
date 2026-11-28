@@ -3,6 +3,9 @@
 Play your own looping video as a live wallpaper behind the Claude Desktop app on macOS.
 The app's panels turn translucent so the video shows through and text stays readable.
 
+![Claude Desktop with a stormy ocean video playing behind the chat](docs/screenshot.jpg)
+<sub>Sidebar and usage numbers blurred for privacy.</sub>
+
 Unofficial community project, not affiliated with or endorsed by Anthropic.
 
 Nothing in `/Applications/Claude.app` is changed. The wallpaper lives inside the running
@@ -17,12 +20,12 @@ page and is gone after Claude reloads or restarts; run `on` again to bring it ba
   `~/Library/Application Support/Claude/developer_settings.json`; turn it off again from the same menu.)
 - The terminal you run the script from needs **Accessibility** permission
   (System Settings > Privacy & Security > Accessibility), because the script clicks
-  Developer > Show Dev Tools and pastes into the console for you. Claude's own built-in
-  terminal panel already works.
+  Developer > Show Dev Tools and pastes into the console for you. If you'd rather not grant
+  that, use the manual `copy` mode below.
 
-While `on`/`off` run (about 10 seconds) DevTools flashes up and closes; don't type meanwhile.
-Every keystroke is checked against the focused window first, so nothing is typed into
-Claude's message box if DevTools fails to open; the script stops instead.
+While `on`/`off` run (about 10 seconds) DevTools flashes up and closes. **Don't touch the
+keyboard or mouse meanwhile.** Before each keystroke the script checks that DevTools has focus
+and stops if it doesn't, but a click in between could still send keys to another window.
 
 ## Use
 
@@ -43,9 +46,36 @@ No Accessibility permission? Do it by hand:
 then in Claude: **Developer > Show Dev Tools**, open the **Console** tab, paste, press Return.
 The first paste may ask you to type `allow pasting`. To stop: paste `__cvw.off()`, or restart Claude.
 
+## Safety: what it does and doesn't do
+
+Read [`inject.js`](inject.js) before running it: it runs inside Claude's page, where you're
+signed in. It is under 200 lines with no dependencies.
+
+- **Pastes code into Claude's DevTools console.** The first time, Chrome blocks pastes until you
+  type `allow pasting`; `on` types it for you. That turns Chrome's paste warning off for good in
+  Claude's DevTools, so be wary of anyone who later asks you to paste something there.
+- **Reads nothing and sends nothing.** `inject.js` doesn't read your messages or account and makes no
+  network requests except fetching your video from `127.0.0.1`.
+- **Local server only.** `serve.py` listens on `127.0.0.1` (never the network), serves only your
+  video at a random per-run address, answers only Claude's page (CORS) and rejects other host names
+  (DNS rebinding). Python standard library only.
+- **Uses your clipboard** to paste, then **clears** it. It doesn't restore the old contents, so a
+  password your password manager already wiped can't come back.
+- **Accessibility permission** lets that terminal control other apps. Grant it only to a terminal
+  you trust, or use `copy` mode.
+- **Memory:** the whole video is loaded into memory once, so prefer a short 1080p loop (tens of MB).
+- **Nothing persistent:** no login items, launch agents or changes to Claude's files. Developer
+  Mode stays on until you turn it off.
+
+## Uninstall
+
+`./wallpaper.sh off` (or restart Claude), then delete the folder. Optionally turn off Developer
+Mode in Claude: Help > Troubleshooting.
+
 ## How it works
 
-- `serve.py` serves only your video, only on `127.0.0.1` (port 8787, change with `CVW_PORT`).
+- `serve.py` serves only your video, only on `127.0.0.1` (port 8787, change with `CVW_PORT`),
+  at a random address each run.
 - `inject.js` adds a muted, looping `<video>` and pauses it while the window is hidden.
   - If a Claude theme with a backdrop is active, the video goes into the app's own backdrop
     slot (`[data-engine-backdrop]`), replacing the theme's picture. The app keeps text readable

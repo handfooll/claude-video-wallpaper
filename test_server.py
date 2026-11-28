@@ -12,9 +12,10 @@ data = bytes(range(256)) * 40  # 10240 bytes
 with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f:
     f.write(data)
 port = 18787
-p = subprocess.Popen([sys.executable, "-I", os.path.join(here, "serve.py"), f.name, str(port)])
+token = "ab" * 16
+p = subprocess.Popen([sys.executable, "-I", os.path.join(here, "serve.py"), f.name, str(port), token])
 try:
-    url = f"http://127.0.0.1:{port}/video.mp4"
+    url = f"http://127.0.0.1:{port}/{token}.mp4"
     for _ in range(50):
         try:
             urllib.request.urlopen(url).read(1)
@@ -47,6 +48,12 @@ try:
         raise AssertionError("expected 403 for foreign Host")
     except urllib.error.HTTPError as e:
         assert e.code == 403
+    for bad in ("/etc/passwd", "/video.mp4", "/" + "cd" * 16 + ".mp4"):
+        try:
+            get(u=f"http://127.0.0.1:{port}{bad}")
+            raise AssertionError("expected 404 for " + bad)
+        except urllib.error.HTTPError as e:
+            assert e.code == 404
     try:
         get(u=f"http://127.0.0.1:{port}/etc/passwd")
         raise AssertionError("expected 404")
