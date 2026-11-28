@@ -20,6 +20,10 @@ def make_handler(path):
                 self.send_header("Access-Control-Allow-Origin", origin)
 
         def do_GET(self):
+            # reject DNS-rebinding requests: only our own loopback host name is accepted
+            if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
+                self.send_error(403)
+                return
             if self.path.split("?")[0] != "/video.mp4":
                 self.send_error(404)
                 return

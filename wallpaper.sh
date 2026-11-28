@@ -8,7 +8,7 @@ PIDFILE=$STATE/server.pid
 DEVSET="$HOME/Library/Application Support/Claude/developer_settings.json"
 mkdir -p "$STATE"
 
-die() { print -u2 "error: $*"; exit 1; }
+die() { print -u2 "error: $*"; [[ -n ${STARTED:-} ]] && stop_server; exit 1; }
 
 stop_server() {
   [[ -f $PIDFILE ]] && kill "$(<$PIDFILE)" 2>/dev/null || true
@@ -22,6 +22,7 @@ start_server() {
   python3 -I "$DIR/serve.py" "$video" "$PORT" >"$STATE/server.log" 2>&1 &
   local pid=$!
   print $pid >"$PIDFILE"
+  STARTED=1
   for _ in {1..30}; do
     sleep 0.1
     kill -0 $pid 2>/dev/null || die "video server exited (port $PORT busy? set CVW_PORT). See $STATE/server.log"
@@ -48,22 +49,34 @@ run_in_console() {
   local js=$1 old
   old=$(pbpaste 2>/dev/null || true)
   pbcopy <"$js"
-  osascript <<'OSA' || { print -r -- "$old" | pbcopy; die "automation failed (see message above). Needs Accessibility permission for this terminal; or use: ./wallpaper.sh copy"; }
+  osascript <<'OSA' || { restore_clipboard "$old"; die "automation failed (see message above). Needs Accessibility permission for this terminal; or use: ./wallpaper.sh copy"; }
 -- Every keystroke is guarded: it only goes out while claude.ai's DevTools is the focused window,
 -- so nothing can ever be typed into Claude's message box.
 on devToolsFocused()
   tell application "System Events"
     if not (frontmost of process "Claude") then return false
     tell process "Claude"
+      set t to missing value
       try
-        set t to value of attribute "AXTitle" of (value of attribute "AXFocusedWindow")
-      on error
-        -- in macOS full screen the DevTools window is invisible to Accessibility: no focused window
-        return true
+        set fw to value of attribute "AXFocusedWindow"
+        set t to value of attribute "AXTitle" of fw
       end try
-      if t starts with "Developer Tools - https://claude.ai" then return true
-      -- full screen again: focus reads as the empty title strip; the main window itself says "Claude"
-      return t is ""
+      if t is not missing value and t starts with "Developer Tools - https://claude.ai" then return true
+      -- macOS full screen: claude.ai's DevTools window is invisible to Accessibility, so focus reads
+      -- as nothing or as the main window's empty 33px title strip. Accept that only when the main
+      -- window is full screen and no other window (Quick Entry etc.) exists that could take keys.
+      if t is not missing value and t is not "" then return false
+      if t is "" and (item 2 of (value of attribute "AXSize" of fw)) > 60 then return false
+      try
+        if not (value of attribute "AXFullScreen" of window "Claude") then return false
+      on error
+        return false
+      end try
+      repeat with w in windows
+        set n to name of w
+        if not (n is "" or n is "Claude" or n starts with "Developer Tools - ") then return false
+      end repeat
+      return true
     end tell
   end tell
 end devToolsFocused
@@ -112,6 +125,7 @@ tell application "System Events"
   delay 0.6
   my waitDevTools()
   keystroke "allow pasting"
+  my waitDevTools()
   key code 36
   delay 0.4
   my waitDevTools()
@@ -123,8 +137,11 @@ tell application "System Events"
   if my devToolsFocused() then keystroke "w" using {command down}
 end tell
 OSA
-  print -r -- "$old" | pbcopy
+  restore_clipboard "$old"
 }
+
+# shortcut: restores plain text only; images or files on the clipboard are not kept.
+restore_clipboard() { [[ -n $1 ]] && print -rn -- "$1" | pbcopy || true; }
 
 build_injector() {
   sed "s#__CVW_SRC__#http://127.0.0.1:$PORT/video.mp4#" "$DIR/inject.js" >"$STATE/inject.js"
@@ -141,13 +158,13 @@ case ${1:-} in
     print "wallpaper on (lasts until Claude reloads or restarts). Turn off: $0 off"
     ;;
   off)
+    stop_server # the page already holds the video in memory; the server is only needed to load it
     if dev_menu_ready; then
       print 'window.__cvw?.off()' >"$STATE/off.js"
       run_in_console "$STATE/off.js"
     else
       print "Developer menu not available; restart Claude to remove the wallpaper."
     fi
-    stop_server
     print "wallpaper off"
     ;;
   copy)

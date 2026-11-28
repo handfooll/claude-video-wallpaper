@@ -41,6 +41,12 @@ try:
     assert r.read() == data[-5:], "suffix range"
     assert get(origin="https://claude.ai").headers["Access-Control-Allow-Origin"] == "https://claude.ai"
     assert get(origin="https://evil.example").headers.get("Access-Control-Allow-Origin") is None
+    r = urllib.request.Request(url, headers={"Host": "evil.example"})
+    try:
+        urllib.request.urlopen(r)
+        raise AssertionError("expected 403 for foreign Host")
+    except urllib.error.HTTPError as e:
+        assert e.code == 403
     try:
         get(u=f"http://127.0.0.1:{port}/etc/passwd")
         raise AssertionError("expected 404")
