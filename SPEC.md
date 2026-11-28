@@ -43,3 +43,15 @@ Shareable: others bring their own video. No video in the repo.
 ## Boundaries
 - Always: localhost-only server, clean `off`.
 - Never: patch the app bundle, set REACT_PROFILE, add persistent system hooks, ship a video.
+
+## Decisions (after testing in the real app, 2026-11-28)
+- The main window is an app shell (file://) with claude.ai in a separate web view on top.
+  "Show Dev Tools" targets the focused web view, so the script first opens and closes
+  View > Command Palette (it lives in the claude.ai page) to move focus there.
+- In macOS full screen the DevTools window is invisible to Accessibility. The keystroke guard
+  therefore treats "Claude frontmost and the focused window is not the main 'Claude' window"
+  as DevTools, and needs 3 consecutive readings before each keystroke.
+- Chrome's first-paste guard: paste, type "allow pasting", paste again. inject.js is idempotent.
+- claude.ai CSP blocks media from 127.0.0.1, but the fetch -> blob fallback works.
+- With a backdrop theme active, the video goes into `[data-engine-backdrop]`, which keeps the
+  app's own readability layer; otherwise full window plus a translucency pass.

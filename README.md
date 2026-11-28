@@ -15,7 +15,12 @@ page and is gone after Claude reloads or restarts; run `on` again to bring it ba
   `~/Library/Application Support/Claude/developer_settings.json`; turn it off again from the same menu.)
 - The terminal you run the script from needs **Accessibility** permission
   (System Settings > Privacy & Security > Accessibility), because the script clicks
-  Developer > Show Dev Tools and pastes into the console for you.
+  Developer > Show Dev Tools and pastes into the console for you. Claude's own built-in
+  terminal panel already works.
+
+While `on`/`off` run (about 10 seconds) DevTools flashes up and closes; don't type meanwhile.
+Every keystroke is checked against the focused window first, so nothing is typed into
+Claude's message box if DevTools fails to open; the script stops instead.
 
 ## Use
 
@@ -39,13 +44,21 @@ The first paste may ask you to type `allow pasting`. To stop: paste `__cvw.off()
 ## How it works
 
 - `serve.py` serves only your video, only on `127.0.0.1` (port 8787, change with `CVW_PORT`).
-- `inject.js` adds a muted, looping, full-window `<video>` behind the page, makes large solid
-  panels semi-transparent (re-applied when the UI or theme changes), and pauses the video while
-  the window is hidden.
+- `inject.js` adds a muted, looping `<video>` and pauses it while the window is hidden.
+  - If a Claude theme with a backdrop is active, the video goes into the app's own backdrop
+    slot (`[data-engine-backdrop]`), replacing the theme's picture. The app keeps text readable
+    there itself. The backdrop covers the chat area; the sidebar stays solid.
+  - Without such a theme, the video covers the whole window and large solid panels are made
+    semi-transparent (re-applied when the UI or theme changes).
+- claude.ai's security policy blocks loading media straight from `127.0.0.1`, so the page
+  fetches the file once and plays it from a `blob:` URL.
 - Tune transparency with `OPACITY` at the top of `inject.js` (lower = more video).
 
 ## Limits
 
+- Verified on Claude 6.28899.2 with a dark backdrop theme installed. Not verified: light mode,
+  and the no-theme full-window mode inside the real app (only on a test page).
+- Developer Mode stays on until you turn it off (Help > Troubleshooting).
 - Lasts until Claude reloads or restarts.
 - Built against Claude's current page structure; an app update can break or change the look.
-- A Claude theme/mod with its own backdrop sits under the video; turn it off if they clash.
+- With a backdrop theme on, the video only fills the area that theme's backdrop covers.
