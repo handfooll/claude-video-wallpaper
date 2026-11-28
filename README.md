@@ -48,16 +48,20 @@ The first paste may ask you to type `allow pasting`. To stop: paste `__cvw.off()
   - If a Claude theme with a backdrop is active, the video goes into the app's own backdrop
     slot (`[data-engine-backdrop]`), replacing the theme's picture. The app keeps text readable
     there itself. The backdrop covers the chat area; the sidebar stays solid.
-  - Without such a theme, the video covers the whole window and large solid panels are made
-    semi-transparent (re-applied when the UI or theme changes).
+  - Without such a theme (recommended), the video covers the whole window, sidebar included.
+    Large solid panels turn transparent and one scrim in Claude's own surface colour keeps text
+    readable; it follows light/dark by itself. Dialogs, menus and small cards stay solid.
 - claude.ai's security policy blocks loading media straight from `127.0.0.1`, so the page
   fetches the file once and plays it from a `blob:` URL.
-- Tune transparency with `OPACITY` at the top of `inject.js` (lower = more video).
+- Tune it with `SCRIM` at the top of `inject.js` (lower = more video).
+- To use a backdrop theme's slot instead, keep the theme on; to get the full window, turn the theme
+  off (in `~/.claude/settings.json` set its `enabledPlugins` entry to `false`). A theme that was
+  already applied stays until it is cleared or Claude restarts.
 
 ## Limits
 
-- Verified on Claude 6.28899.2 with a dark backdrop theme installed. Not verified: light mode,
-  and the no-theme full-window mode inside the real app (only on a test page).
+- Verified on Claude 6.28899.2 in dark mode, both with a backdrop theme and full window.
+  Not verified: light mode.
 - Developer Mode stays on until you turn it off (Help > Troubleshooting).
 - Lasts until Claude reloads or restarts.
 - Built against Claude's current page structure; an app update can break or change the look.

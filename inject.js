@@ -1,7 +1,7 @@
 // Claude video wallpaper. Paste into Claude's DevTools console. Undo: __cvw.off() or restart Claude.
 (() => {
   const SRC = "__CVW_SRC__";
-  const OPACITY = { light: 0.62, dark: 0.55 }; // how solid panels stay: lower = more video
+  const SCRIM = 0.55; // full-window mode: how much of Claude's own surface colour covers the video (lower = more video)
   window.__cvw?.off();
 
   const video = document.createElement("video");
@@ -20,52 +20,46 @@
          pointer-events: none; }`
     : `#cvw-video { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover;
          z-index: -1; pointer-events: none; }
+       #cvw-scrim { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+         background: color-mix(in srgb, var(--cds-surface-1, #1f1e1d) ${SCRIM * 100}%, transparent); }
        html, body { background: transparent !important; }`;
   style.textContent += `
     html[data-mode="dark"] #cvw-video { filter: brightness(.75); }`;
   document.head.append(style);
 
   const play = () => { if (!document.hidden) video.play().catch(() => {}); };
+  // one scrim over the video keeps text readable; it follows light/dark through Claude's own colour
+  const scrim = document.createElement("div");
+  scrim.id = "cvw-scrim";
   const attach = () => {
     if (video.isConnected) return;
     if (engine) slot()?.append(video);
-    else document.body.prepend(video);
+    else document.body.prepend(video, scrim);
     if (video.isConnected) play();
   };
 
-  // Make opaque surfaces translucent (only without a theme slot). Any element covering a big
-  // area with a solid background gets the same color at reduced alpha. Re-run on DOM/theme change.
-  const touched = new Set();
-  const isDark = () => {
-    const m = document.documentElement.dataset.mode;
-    return m === "dark" || ((!m || m === "system") && matchMedia("(prefers-color-scheme: dark)").matches);
-  };
+  // Full-window mode: large solid panels become transparent so the video shows through; the
+  // scrim above supplies the contrast. Small surfaces (cards, the message box) keep their colour.
+  const touched = new Map(); // element -> its original inline background-color
   const tint = () => {
     attach(); // React may re-render the backdrop slot and drop our node
     if (engine) return;
     const minArea = innerWidth * innerHeight * 0.04;
-    const a = isDark() ? OPACITY.dark : OPACITY.light;
     for (const el of document.querySelectorAll("body *")) {
-      if (el === video) continue;
+      if (el === video || el === scrim || touched.has(el)) continue;
+      if (el.closest('[role="dialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]')) continue;
       const r = el.getBoundingClientRect();
       if (r.width * r.height < minArea) continue;
-      if (el.dataset.cvwRgb === undefined) {
-        const bg = getComputedStyle(el).backgroundColor;
-        const m = bg.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
-        if (!m || (m[4] !== undefined && +m[4] < 0.5)) continue;
-        el.dataset.cvwOrig = el.style.backgroundColor;
-        el.dataset.cvwRgb = `${m[1]},${m[2]},${m[3]}`;
-      }
-      el.style.setProperty("background-color", `rgba(${el.dataset.cvwRgb},${a})`, "important");
-      touched.add(el);
+      const bg = getComputedStyle(el).backgroundColor; // any CSS colour format
+      if (bg === "transparent" || /^rgba\(.*,\s*0\)$/.test(bg)) continue;
+      touched.set(el, el.style.getPropertyValue("background-color"));
+      el.style.setProperty("background-color", "transparent", "important");
     }
   };
   const reset = () => {
-    for (const el of touched) {
+    for (const [el, orig] of touched) {
       el.style.removeProperty("background-color");
-      if (el.dataset.cvwOrig) el.style.backgroundColor = el.dataset.cvwOrig;
-      delete el.dataset.cvwOrig;
-      delete el.dataset.cvwRgb;
+      if (orig) el.style.setProperty("background-color", orig);
     }
     touched.clear();
   };
@@ -98,7 +92,7 @@
       document.removeEventListener("visibilitychange", onVis);
       reset();
       video.pause(); video.removeAttribute("src"); video.load();
-      video.remove(); style.remove();
+      video.remove(); scrim.remove(); style.remove();
       if (blobUrl) URL.revokeObjectURL(blobUrl);
       if (window.__cvw?.video === video) delete window.__cvw;
     },
