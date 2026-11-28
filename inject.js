@@ -43,6 +43,7 @@
   const touched = new Map(); // element -> its original inline background-color
   const tint = () => {
     attach(); // React may re-render the backdrop slot and drop our node
+    fade();
     if (engine) return;
     const minArea = innerWidth * innerHeight * 0.04;
     for (const el of document.querySelectorAll("body *")) {
@@ -58,6 +59,36 @@
       touched.set(el, el.style.getPropertyValue("background-color"));
       el.style.setProperty("background-color", "transparent", "important");
     }
+  };
+  // Fade the conversation out before it slides under the message box (and the title bar), instead
+  // of showing through them. shortcut: keyed to Claude's current class names; re-check after updates.
+  const masked = new Map(); // scroller -> its original inline mask-image
+  const docks = new ResizeObserver(() => schedule());
+  const fade = () => {
+    for (const panel of document.querySelectorAll(".epitaxy-chat-panel")) {
+      const dock = panel.querySelector('[class*="group/approval-dock"]');
+      const sc = [...panel.querySelectorAll(".overflow-y-auto")].find(
+        (d) => d.clientHeight > 300 && !(dock && d.contains(dock)),
+      );
+      if (!sc) continue;
+      const r = sc.getBoundingClientRect();
+      const bottom = dock ? Math.max(0, r.bottom - dock.getBoundingClientRect().top) : 0;
+      const top = 45; // title bar height
+      const m = `linear-gradient(to bottom, transparent ${top - 15}px, #000 ${top + 25}px, #000 calc(100% - ${bottom + 64}px), transparent calc(100% - ${bottom}px))`;
+      if (!masked.has(sc)) masked.set(sc, sc.style.getPropertyValue("mask-image"));
+      sc.style.setProperty("mask-image", m);
+      sc.style.setProperty("-webkit-mask-image", m);
+      if (dock) docks.observe(dock);
+    }
+  };
+  const unfade = () => {
+    docks.disconnect();
+    for (const [sc, orig] of masked) {
+      sc.style.removeProperty("-webkit-mask-image");
+      sc.style.removeProperty("mask-image");
+      if (orig) sc.style.setProperty("mask-image", orig);
+    }
+    masked.clear();
   };
   const reset = () => {
     for (const [el, orig] of touched) {
@@ -94,6 +125,7 @@
       removeEventListener("resize", schedule);
       document.removeEventListener("visibilitychange", onVis);
       reset();
+      unfade();
       video.pause(); video.removeAttribute("src"); video.load();
       video.remove(); scrim.remove(); style.remove();
       if (blobUrl) URL.revokeObjectURL(blobUrl);

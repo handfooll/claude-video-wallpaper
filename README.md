@@ -53,6 +53,8 @@ The first paste may ask you to type `allow pasting`. To stop: paste `__cvw.off()
     readable; it follows light/dark by itself. Dialogs, menus and small cards stay solid.
 - claude.ai's security policy blocks loading media straight from `127.0.0.1`, so the page
   fetches the file once and plays it from a `blob:` URL.
+- The conversation fades out just before it slides under the message box and the title bar,
+  so text never shows through them (follows the box as it grows, per chat panel).
 - Tune it with `SCRIM` at the top of `inject.js` (lower = more video).
 - To use a backdrop theme's slot instead, keep the theme on; to get the full window, turn the theme
   off (in `~/.claude/settings.json` set its `enabledPlugins` entry to `false`). A theme that was
