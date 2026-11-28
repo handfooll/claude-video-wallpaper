@@ -49,8 +49,11 @@
       if (el === video || el === scrim || touched.has(el)) continue;
       if (el.closest('[role="dialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]')) continue;
       const r = el.getBoundingClientRect();
-      if (r.width * r.height < minArea) continue;
-      const bg = getComputedStyle(el).backgroundColor; // any CSS colour format
+      const cs = getComputedStyle(el);
+      // big panels, plus wide frosted bars (the title bar): those keep their blur over the video
+      const frosted = cs.backdropFilter !== "none" && r.width > innerWidth * 0.3;
+      if (r.width * r.height < minArea && !frosted) continue;
+      const bg = cs.backgroundColor; // any CSS colour format
       if (bg === "transparent" || /^rgba\(.*,\s*0\)$/.test(bg)) continue;
       touched.set(el, el.style.getPropertyValue("background-color"));
       el.style.setProperty("background-color", "transparent", "important");
