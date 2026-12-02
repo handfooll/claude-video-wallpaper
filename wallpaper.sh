@@ -21,6 +21,8 @@ stop_server() {
   if [[ $pid == <-> ]] && ps -p "$pid" -o command= 2>/dev/null | grep -F "$DIR/serve.py" >/dev/null; then
     kill "$pid" 2>/dev/null || true
   fi
+  # macOS purges old files in $TMPDIR, so the PID file can vanish while the server runs: find it by command line too
+  pkill -f -- "-I $DIR/serve.py " 2>/dev/null || true
   rm -f "$PIDFILE"
 }
 
